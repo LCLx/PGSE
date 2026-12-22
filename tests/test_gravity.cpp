@@ -29,7 +29,11 @@ static double GravityOfE(const string& text, int& edges)
     }
     MarkClique(c,true);
     const double total = UpdateInnerWeights(c);
-    return getPH(e,c,total);
+    Contact contact;
+    for (Arc* arc = e->m_pFirst; arc != NULL; arc = arc->m_pNextArc)
+        if (arc->m_pNodeTo->m_bMarked)
+            contact.Add(arc->m_pNodeTo->AF,arc->m_fWeight);
+    return getPH(contact,(double)c.m_CliqueNodes.size(),total);
 }
 
 int main()
@@ -42,5 +46,23 @@ int main()
     Check(fabs(GravityOfE("e c .8\ne d .7\n"+clique,edges)-expected)<1e-9,"edge order does not matter");
     Check(fabs(GravityOfE("e x .1\n"+clique+"e d .7\ne c .8",edges)-expected)<1e-9,"edge outside the clique does not matter");
     Check(fabs(GravityOfE(clique+"e d .7\ne c .8\nc e .8\ne e 1\n",edges)-expected)<1e-9 && edges==8,"duplicate edges and self loops are ignored");
+
+    //完整的第二次扩展：阈值在0.3005两侧时，e应分别被加入和不被加入
+    for (int joined=0;joined<2;joined++)
+    {
+        const char* path = "build/test_network.txt";
+        { ofstream f(path); f<<"e d .7\ne c .8\n"<<clique; }
+        GraphLoader raw(path);
+        remove(path);
+        Graph g;
+        g.LoadGraphFromRawGraph(raw);
+        Clique c(0);
+        for (size_t i=0;i<g.m_NodeArray.size();i++)
+            if (g.m_NodeArray[i]->m_szName != "e") c.m_CliqueNodes.push_back(g.m_NodeArray[i]);
+        g.m_ComplexArray.push_back(c);
+        g.GetSecondExtension(joined ? 0.300 : 0.301);
+        Check(g.m_ComplexArray[0].m_CliqueNodes.size()==(joined?5u:4u),
+              joined?"e joins below its gravity":"e stays out above its gravity");
+    }
     return failures != 0;
 }
