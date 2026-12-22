@@ -1,4 +1,4 @@
-//回归测试：论文图3-3的吸引力应为0.3005，且不受边的顺序和无关边影响;
+//Regression tests: gravity in thesis figure 3-3 is 0.3005, whatever the edge order or unrelated edges.
 #include "../ALGO/PGSE.h"
 #include <cmath>
 #include <cstdio>
@@ -47,7 +47,7 @@ int main()
     Check(fabs(GravityOfE("e x .1\n"+clique+"e d .7\ne c .8",edges)-expected)<1e-9,"edge outside the clique does not matter");
     Check(fabs(GravityOfE(clique+"e d .7\ne c .8\nc e .8\ne e 1\n",edges)-expected)<1e-9 && edges==8,"duplicate edges and self loops are ignored");
 
-    //完整的第二次扩展：阈值在0.3005两侧时，e应分别被加入和不被加入
+    //Full second extension: e joins only when the threshold is below its gravity, 0.3005
     for (int joined=0;joined<2;joined++)
     {
         const char* path = "build/test_network.txt";
@@ -64,7 +64,7 @@ int main()
         Check(g.m_ComplexArray[0].m_CliqueNodes.size()==(joined?5u:4u),
               joined?"e joins below its gravity":"e stays out above its gravity");
     }
-    //平均度1.5，平均权值2.4：h和q两个条件都满足，c和p只有权值高，其余都不满足
+    //Mean degree 1.5, mean weight 2.4: h and q pass both conditions, c and p only the weight
     {
         const char* path = "build/test_network.txt";
         { ofstream f(path); f<<"h a .5\nh b .5\nh c 3\nh d .5\np q 5\nq r .1\n"; }

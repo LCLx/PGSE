@@ -1,9 +1,10 @@
-"""比较不同边权下的 PGSE，只在“没见过的”MIPS 复合物上评分。
+"""Compare edge weights for PGSE, scoring only held-out MIPS complexes.
 
-用法：make && experiments/fetch_data.sh && python3 experiments/run.py [网络 ...]
+Usage: make && experiments/fetch_data.sh && python3 experiments/run.py [network ...]
 
-每次划分把 MIPS 分成两半：一半用来调阈值（thesis 权值还用它计算 CAC），
-另一半只用来评分。共享至少 2 个蛋白质的复合物总在同一半。
+Each split halves MIPS: one half tunes the thresholds (and provides CAC for the
+thesis weight), the other is used only for scoring. Complexes that share at
+least 2 proteins always stay in the same half.
 """
 import argparse
 import collections
@@ -30,9 +31,9 @@ NETWORKS = {
 }
 TIN = "0.02 0.05 0.1 0.15 0.2 0.25 0.3 0.35 0.4 0.45 0.5 0.6 0.7".split()
 TOUT = "0.01 0.03 0.06 0.1 0.15 0.2 0.3".split()
-NO_GRAVITY = "99"  # 没有蛋白能达到，相当于去掉第二次扩展
+NO_GRAVITY = "99"  # unreachable, so the second extension adds nothing
 SPLITS = 5
-MATCH = 0.2  # 重复率 OS 不小于此值视为匹配
+MATCH = 0.2  # minimum overlap score (OS) for a match
 
 
 def read_complexes(path):
@@ -53,7 +54,7 @@ def read_edges(path):
 
 
 def read_expression():
-    """蛋白质 -> 标准化后的 36 个时间点表达值，两者点积即皮尔逊相关系数。"""
+    """Protein -> normalized 36-point expression; a dot product is the Pearson correlation."""
     orf, in_table = {}, False
     with gzip.open(os.path.join(DATA, "GPL90.annot.gz"), "rt", errors="replace") as f:
         for line in f:
@@ -95,7 +96,7 @@ class Weights:
         return {(a, b): len(closed[a] & closed[b]) / len(closed[a] | closed[b]) for a, b in self.edges}
 
     def cac(self, complexes):
-        """蛋白质亲和度系数，论文式 3.6。"""
+        """Connected affinity coefficient, thesis eq. 3.6."""
         total = collections.defaultdict(float)
         for c in complexes:
             pairs = [p for p in itertools.combinations(sorted(c), 2) if p[1] in self.nb.get(p[0], ())]
@@ -104,7 +105,7 @@ class Weights:
         return total
 
     def thesis(self, complexes=()):
-        """中心亲和度，论文式 3.8；不给已知复合物时 CAC 为 0。"""
+        """Central connected affinity, thesis eq. 3.8; CAC is 0 without known complexes."""
         cac = self.cac(complexes)
         return {e: 0.4 * self.ecc[e] * self.pcc[e] + 0.3 * cac.get(e, 0.0) + 0.3 for e in self.edges}
 
@@ -132,7 +133,7 @@ def split_reference(reference, seed):
 
 
 def match_matrix(predicted, reference):
-    """[预测, 标准] 布尔矩阵：重复率（论文式 3.16）是否达到 MATCH。"""
+    """Boolean [predicted, reference] matrix: does OS (thesis eq. 3.16) reach MATCH?"""
     members = collections.defaultdict(list)
     for j, r in enumerate(reference):
         for p in r:
@@ -149,10 +150,10 @@ def match_matrix(predicted, reference):
 
 
 def score(matches, target, other):
-    """返回 F、准确率、召回率。
+    """Return F, precision and recall.
 
-    召回率按被命中的标准复合物计数，避免多个相似预测重复计分。
-    只命中另一半的预测既不算对也不算错。
+    Recall counts matched reference complexes, so similar predictions are not counted twice.
+    Predictions that match only the other half count as neither right nor wrong.
     """
     if not len(matches):
         return 0.0, 0.0, 0.0
@@ -171,16 +172,16 @@ def run_pgse(job):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("networks", nargs="*", metavar="网络", help="默认全部：" + " ".join(NETWORKS))
+    parser.add_argument("networks", nargs="*", metavar="network", help="default: all of " + " ".join(NETWORKS))
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     parser.add_argument("--seeds", choices=("or", "and"), default="or",
-                        help="种子的度“或”/“且”权值要高于平均值，默认 or")
+                        help="seeds need a high degree or/and a high weight (default: or)")
     args = parser.parse_args()
     unknown = set(args.networks) - set(NETWORKS)
     if unknown:
-        parser.error("未知网络：" + " ".join(sorted(unknown)))
+        parser.error("unknown networks: " + " ".join(sorted(unknown)))
     if not os.path.exists(PGSE):
-        parser.error("请先运行 make")
+        parser.error("run make first")
 
     reference = read_complexes(os.path.join(DATA, "gold", "gold_standard", "mips_3_100.txt"))
     expression = read_expression()

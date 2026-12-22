@@ -1,5 +1,5 @@
 #!/bin/sh
-# 下载实验用的公开数据到 data/（不入库）
+# Download the public data used by the experiments into data/ (not committed).
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p data
