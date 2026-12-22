@@ -6,56 +6,58 @@
 //  Copyright © 2017年 LCL. All rights reserved.
 //
 
+#include "PGSE.h"
 
-#include<stdlib.h>
-#include <string>
-#include <string.h>
-#include <time.h>
-#include <fstream>
-#include <iostream>
-#include <sstream>
-#include <vector>
-#include <algorithm>
-#define tvOverlap 0.8
-#define eps 0
-using namespace std;
-#define n_subPINs 36
-
-#include "DataStruct.h"
-#include "myFunction.h"
-#include "ALGOonGraph.h"
-#include <string>
-#include <string.h>
-#include <time.h>
-
-int main(int args,char **argv)
+static bool ParseList(const char* text, vector<double>& values)    //解析逗号分隔的数值
 {
-    double inf;
-    double outf;
-    
-    char wpin[100]="/Users/LCL/Documents/Data/14.txt";	//静态
-    
-    for (inf = 0.3;inf <=0.50;inf+=0.05)
+    istringstream in(text);
+    string item;
+    while (getline(in,item,','))
     {
-        for (outf =0.06;outf <= 0.09;outf+=0.01)
+        istringstream number(item);
+        double value;
+        if (!(number>>value) || !number.eof())
+            return false;
+        values.push_back(value);
+    }
+    return !values.empty();
+}
+
+int main(int argc,char **argv)
+{
+    vector<double> infs, outfs;
+    if (argc != 5 || !ParseList(argv[3],infs) || !ParseList(argv[4],outfs))
+    {
+        cerr<<"usage: "<<argv[0]<<" <network> <output prefix> <Tin,...> <Tout,...>\n"
+            <<"example: "<<argv[0]<<" ecc.txt out/ecc 0.3,0.4 0.1,0.2\n"
+            <<"writes <output prefix>_<Tin>_<Tout>.txt for every pair"<<endl;
+        return 2;
+    }
+    GraphLoader raw;
+    if (!raw.LoadGraphFromFile(argv[1]))
+        return 1;
+    if (raw.m_nArcs == 0)
+    {
+        cerr<<"no edges in "<<argv[1]<<endl;
+        return 1;
+    }
+    Graph graph;
+    graph.LoadGraphFromRawGraph(raw);
+    for (size_t i=0;i<infs.size();i++)
+    {
+        graph.GetSeeds();
+        graph.GetFirstExtension(infs[i]);
+        const vector<Clique> cores = graph.m_ComplexArray;     //同一个Tin的内核可供所有Tout复用
+        for (size_t j=0;j<outfs.size();j++)
         {
-            char str[50] = "_Complexes_IN_";
-            char s[4];
-            gcvt(inf,4,s);                              //把double型的inf保留4位转换为字符串给s
-            strcat(str,s);
-            strcat(str,"_OUT_");
-            gcvt(outf,2,s);                             //把double型的outf保留2位转换为字符串给s
-            strcat(str,s);
-            cout<<str<<endl;
-            strcat(str,".txt");                         //str是生成的文件名
-            char  SCComplexesfilename[100] ;
-            strcpy(SCComplexesfilename,wpin);           //把wpin的地址带入SCComplexesfilename
-            SCComplexesfilename[strlen(SCComplexesfilename)-4] = '\0';
-            strcat(SCComplexesfilename,str);            //把str附在wpin的地址后面，形成目标文件名
-            Graph graph;
-            graph.loadGraph(wpin,SCComplexesfilename,inf,outf);	
+            graph.m_ComplexArray = cores;
+            graph.GetSecondExtension(outfs[j]);
+            graph.FilterClique();
+            ostringstream name;
+            name<<argv[2]<<'_'<<infs[i]<<'_'<<outfs[j]<<".txt";
+            if (!graph.outPutComplex(name.str().c_str()))
+                return 1;
         }
-    }		
-    
+    }
     return 0;
 }
