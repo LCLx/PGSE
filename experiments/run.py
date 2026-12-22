@@ -165,14 +165,16 @@ def score(matches, target, other):
 
 
 def run_pgse(job):
-    network, prefix, tin = job
-    subprocess.run([PGSE, network, prefix, tin, ",".join(TOUT + [NO_GRAVITY])], check=True)
+    network, prefix, tin, seeds = job
+    subprocess.run([PGSE, network, prefix, tin, ",".join(TOUT + [NO_GRAVITY]), seeds], check=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("networks", nargs="*", metavar="网络", help="默认全部：" + " ".join(NETWORKS))
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    parser.add_argument("--seeds", choices=("or", "and"), default="or",
+                        help="种子的度“或”/“且”权值要高于平均值，默认 or")
     args = parser.parse_args()
     unknown = set(args.networks) - set(NETWORKS)
     if unknown:
@@ -198,7 +200,7 @@ def main():
             path = os.path.join(folder, name + ".net")
             with open(path, "w") as f:
                 f.writelines(f"{a} {b} {weight[a, b]:.6f}\n" for a, b in w.edges)
-            jobs += [(path, os.path.join(folder, name), tin) for tin in TIN]
+            jobs += [(path, os.path.join(folder, name), tin, args.seeds) for tin in TIN]
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             list(pool.map(run_pgse, jobs))
 

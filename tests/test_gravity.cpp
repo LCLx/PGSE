@@ -64,5 +64,20 @@ int main()
         Check(g.m_ComplexArray[0].m_CliqueNodes.size()==(joined?5u:4u),
               joined?"e joins below its gravity":"e stays out above its gravity");
     }
+    //平均度1.5，平均权值2.4：h和q两个条件都满足，c和p只有权值高，其余都不满足
+    {
+        const char* path = "build/test_network.txt";
+        { ofstream f(path); f<<"h a .5\nh b .5\nh c 3\nh d .5\np q 5\nq r .1\n"; }
+        GraphLoader raw(path);
+        remove(path);
+        Graph g;
+        g.LoadGraphFromRawGraph(raw);
+        g.GetSeeds();
+        const size_t either = g.m_ComplexArray.size();
+        g.GetSeeds(true);
+        const size_t both = g.m_ComplexArray.size();
+        Check(either==4,"seeds with a high degree or a high weight");
+        Check(both==2,"seeds with a high degree and a high weight");
+    }
     return failures != 0;
 }

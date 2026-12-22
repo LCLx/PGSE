@@ -12,7 +12,7 @@ public:
 			delete m_NodeArray[i];
 	}
 	void LoadGraphFromRawGraph(const GraphLoader& rawGraph);//根据边逐渐构建图;
-	void GetSeeds();                        //找到种子节点;
+	void GetSeeds(bool requireBoth=false);  //找到种子节点;
 	void GetFirstExtension(double inf);     //第一层扩展;
 	void GetSecondExtension(double outf);   //第二层扩展;
 	void FilterClique();
@@ -51,8 +51,9 @@ void Graph::LoadGraphFromRawGraph(const GraphLoader& rawGraph)
 }
 
 //此函数是得到了候选的种子集合;
-//注意：论文式3.9、3.10要求度“且”权值大于平均值，这里沿用原代码的“或”（README中的结果基于此）;
-void Graph::GetSeeds()
+//requireBoth为false时，度“或”权值不小于平均值即可（原代码的做法）；
+//为true时，度“且”权值都要大于平均值（论文式3.9、3.10）;
+void Graph::GetSeeds(bool requireBoth)
 {
 	m_ComplexArray.clear();
 	double Ave_Degree = 0.0;
@@ -72,7 +73,10 @@ void Graph::GetSeeds()
 
 	for (size_t i=0;i<m_NodeArray.size();i++)
 	{
-		if (m_NodeArray[i]->m_iDegree >= Ave_Degree || weights[i] >= Ave_AF)
+		const double degree = m_NodeArray[i]->m_iDegree;
+		const bool isSeed = requireBoth ? (degree > Ave_Degree && weights[i] > Ave_AF)
+		                                : (degree >= Ave_Degree || weights[i] >= Ave_AF);
+		if (isSeed)
 		{
 			Clique clique((int)m_ComplexArray.size());
 			clique.m_CliqueNodes.push_back(m_NodeArray[i]);
