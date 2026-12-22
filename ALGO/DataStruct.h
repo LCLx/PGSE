@@ -1,3 +1,5 @@
+class Node;
+
 class Arc
 {
 public:
@@ -5,13 +7,16 @@ public:
     int m_iNodeTo;
     double m_fWeight;
     Arc* m_pNextArc;
+    Node* m_pNodeTo;    //指向的节点
 public:
     Arc()
     {
         m_pNextArc = NULL;
+        m_pNodeTo = NULL;
     }
-    Arc(string iNodeToName,int iNodeTo, double fWeight, Arc* pNextArc)
+    Arc(Node* pNodeTo,string iNodeToName,int iNodeTo, double fWeight, Arc* pNextArc)
     {
+        m_pNodeTo = pNodeTo;
         m_iNodeToName=iNodeToName;  //指向节点的名称
         m_iNodeTo = iNodeTo;        //指向节点的ID
         m_fWeight = fWeight;        //权重
@@ -28,7 +33,7 @@ public:
     int		m_iDegree;      //节点度;
     Arc*	m_pFirst;       //与节点相连的第一条边;
     int		m_iComplex;     //当前所属Complex;
-    double AF;
+    double AF;              //在当前团内的权重和;
     
 public:
     Node()
@@ -37,7 +42,8 @@ public:
         m_iNode=0;
         m_pFirst=0;
         m_iDegree=0;
-        m_szName[0]='\0';
+        m_bMarked=false;
+        m_iComplex=0;
     }
     Node(int iNode,string szName)
     {
@@ -53,16 +59,24 @@ public:
     {
         AF=0;
         m_szName=szName;
-        
+        m_iNode=0;
+        m_pFirst=0;
+        m_iDegree=0;
+        m_bMarked=false;
+        m_iComplex=0;
     }
     ~Node()
     {
-        if(m_pFirst)
+        while(m_pFirst)             //释放整条边链表，而不只是第一条边
+        {
+            Arc* next=m_pFirst->m_pNextArc;
             delete m_pFirst;
+            m_pFirst=next;
+        }
     }
-    void InsertArc(string m_szName,int iTo,double fWeight)
+    void InsertArc(Node* to,double fWeight)
     {
-        Arc* newArc=new Arc(m_szName,iTo,fWeight,m_pFirst);//类似于链表头插入法
+        Arc* newArc=new Arc(to,to->m_szName,to->m_iNode,fWeight,m_pFirst);//类似于链表头插入法
         m_pFirst=newArc;
     }
 };
@@ -121,28 +135,46 @@ public:
     }
     GraphLoader(const char* szFileName)
     {
+        m_nArcs = 0;
         LoadGraphFromFile(szFileName);
     }
-    void LoadGraphFromFile(const char* szFileName)
+    //每行格式：蛋白质A 蛋白质B [权值]，没有权值时取1。自环和重复边（包括A-B与B-A）会被忽略;
+    bool LoadGraphFromFile(const char* szFileName)
     {
         m_RawGraph.clear();
+        m_nArcs = 0;
         std::ifstream InFile(szFileName);
         if (!InFile)
         {
-            std::cout<<"can not open the file LOADFROMFILE!"<<std::endl;
-            return;
+            std::cerr<<"can not open the file "<<szFileName<<std::endl;
+            return false;
         }
-        GraphArc arc;
-        //int i=0;
-        while(!InFile.eof())  {
-            InFile>>arc.m_szFrom>>arc.m_szTo>>arc.m_fWeight;
-            m_RawGraph.push_back(arc);  //在后面插入
+        std::set<std::pair<string,string> > seen;
+        string line;
+        while(std::getline(InFile,line))    //按行读取，避免while(!eof())把最后一条边读两遍
+        {
+            std::istringstream fields(line);
+            GraphArc arc;
+            if(!(fields>>arc.m_szFrom>>arc.m_szTo))
+                continue;
+            string weight;
+            if(fields>>weight)
+            {
+                std::istringstream w(weight);
+                if(!(w>>arc.m_fWeight))
+                {
+                    std::cerr<<"bad weight, line skipped: "<<line<<std::endl;
+                    continue;
+                }
+            }
+            if(arc.m_szFrom==arc.m_szTo)
+                continue;
+            if(!seen.insert(std::minmax(arc.m_szFrom,arc.m_szTo)).second)
+                continue;
+            m_RawGraph.push_back(arc);
         }
         m_nArcs = (int)m_RawGraph.size();
-        
-        if (InFile)
-            InFile.close();
-        
+        return true;
     }
 };
 
